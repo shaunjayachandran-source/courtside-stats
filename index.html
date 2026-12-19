@@ -291,14 +291,21 @@ dl.gl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:15px}dl
     <button data-size="auto">Auto</button><button data-size="compact">Compact</button><button data-size="large">Large</button><button data-size="xl">Extra large</button>
   </div>
 
-  <h3 style="margin-top:24px">Google Sheet</h3>
-  <p class="help" style="margin:0">Send each game to your season Sheet, which keeps player totals and averages. Paste the Web app link and key from the Sheet setup.</p>
+  <h3 style="margin-top:24px">Google Drive</h3>
+  <p class="help" style="margin:0">Sign in once to save game recaps to Google Docs and keep a season Google Sheet with player totals and averages, all in your own Google Drive. Courtside can only open files it makes.</p>
+  <div class="row"><button class="btn pri" id="g-in">Sign in with Google</button><button class="btn" id="g-out" hidden>Sign out</button></div>
+  <p class="note" id="g-who" aria-live="polite"></p>
+  <details id="g-adv"><summary>Advanced Google settings</summary>
+  <label for="g-cid">Google client ID <span class="help">only needed until it's built into the app</span></label>
+  <input id="g-cid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="….apps.googleusercontent.com">
+  <p class="help" style="margin:14px 0 0">Or connect a Sheet with its own script (used when Google sign-in isn't set up):</p>
   <div class="two">
     <div><label for="g-url">Web app link</label><input id="g-url" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></div>
     <div><label for="g-key">Sheet key</label><input id="g-key" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
   </div>
   <div class="row"><button class="btn" id="g-test">Test connection</button></div>
   <p class="note" id="g-msg" aria-live="polite"></p>
+  </details>
 
   <h3 style="margin-top:24px">XbotGo camera</h3>
   <label class="chk"><input type="checkbox" id="x-on"> I'm also keeping the XbotGo scoreboard</label>
@@ -334,12 +341,10 @@ const okHex=v=>/^#[0-9a-f]{6}$/i.test(v||'');
 const L={'2m':'Made 2','2x':'Missed 2','3m':'Made 3','3x':'Missed 3','fm':'Made FT','fx':'Missed FT','or':'Off. rebound','dr':'Def. rebound','ast':'Assist','stl':'Steal','blk':'Block','jb':'Jump ball','to':'Turnover','pf':'Foul','q1':'+1','q2':'+2','q3':'+3'};
 const DEF={us:'#14284b',opp:'#c8102e'};
 const PRESETS=[['Navy','#14284b'],['Royal blue','#1f4fbf'],['Light blue','#5fa8e0'],['Red','#c8102e'],['Maroon','#6d1a2c'],['Orange','#e8601c'],['Gold','#f2b705'],['Green','#00703c'],['Teal','#00808a'],['Purple','#4b2d8f'],['Black','#111111'],['Gray','#7a8794'],['White','#ffffff']];
-const SEED_TEAMS=[
-  {id:'ravens',name:'Ravens',color:'#4b2d8f',roster:[[41,'Sai Jayachandran'],[15,'Anthony Esposito'],[2,'Brooks Liberto'],[11,'Eli Noble'],[21,'Frankie Kelly'],[1,'Jonathan Mayzck'],[5,'Luca Landow'],[13,'Luke LaHart'],[10,'Mason Esposito'],[18,'Tucker Farmer'],[7,'Wesley Zhou']]},
-  {id:'stmark',name:'St. Mark',color:'#1f4fbf',periods:2,roster:[[11,'Sai Jayachandran'],[4,'Brian Pluim'],[21,'Frankie Kelly'],[1,'Jonathan Mayzck'],[2,'Landon Bowman'],['','Patrick Somers'],[3,'Tucker Farmer'],[15,'Wesley Zhou'],[5,'Will West']]}
-].map(t=>({...t,roster:t.roster.map(([n,m])=>({num:String(n),name:m}))}));
+// No rosters are built in: each phone keeps its own saved teams.
+const SEED_TEAMS=[];
 const SAMPLE=[[3,'Jordan'],[5,'Maya'],[10,'Ava'],[12,'Riley'],[14,'Sam'],[21,'Chris'],[23,'Taylor'],[33,'Devin']];
-const fresh=()=>({v:2,team:'Eagles',opp:'Hawks',date:today(),periods:4,bonusAt:7,bonusReset:'half',foulOut:5,colors:{...DEF},size:'auto',view:'auto',shortNames:true,xbot:{on:false,us:0,opp:0},sheet:{url:'',key:''},teams:JSON.parse(JSON.stringify(SEED_TEAMS)),roster:SAMPLE.map(([n,m])=>({id:uid(),num:String(n),name:m})),oppRoster:[],sample:true,events:[],period:1,notes:'',history:[],tab:'game'});
+const fresh=()=>({v:2,team:'Eagles',opp:'Hawks',date:today(),periods:4,bonusAt:7,bonusReset:'half',foulOut:5,colors:{...DEF},size:'auto',view:'auto',shortNames:true,xbot:{on:false,us:0,opp:0},sheet:{url:'',key:''},gclient:'',gauth:null,gseason:null,gdocs:{},teams:JSON.parse(JSON.stringify(SEED_TEAMS)),roster:SAMPLE.map(([n,m])=>({id:uid(),num:String(n),name:m})),oppRoster:[],sample:true,events:[],period:1,notes:'',history:[],tab:'game'});
 function migrate(o){
   if(o&&o.v===1){o.events=(o.events||[]).map(e=>e.o?{id:e.id,p:e.p,side:'opp',pid:'team',t:{o1:'q1',o2:'q2',o3:'q3',opf:'pf'}[e.t]||e.t}:{id:e.id,p:e.p,side:'us',pid:e.pid,t:e.t});o.v=2}
   return o&&o.v===2?o:null;
@@ -350,6 +355,7 @@ S=S?{...fresh(),...S}:fresh();
 if(!S.colors||typeof S.colors!=='object')S.colors={...DEF};
 if(!S.xbot||typeof S.xbot!=='object')S.xbot={on:false,us:0,opp:0};
 if(!S.sheet||typeof S.sheet!=='object')S.sheet={url:'',key:''};
+if(!S.gdocs||typeof S.gdocs!=='object')S.gdocs={};
 let sel=null,pend=null,assistFor=null;
 
 function save(){if(!canSave)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){canSave=false}}
@@ -522,10 +528,10 @@ function renderBox(c){
   $('#perTable').innerHTML=h+'<th>Final</th></tr>'+ru+`<td class="pts">${u}</td></tr>`+ro+`<td class="pts">${o}</td></tr>`;
   $('#cmp').innerHTML=`<tr><th></th><th><i class="dot us"></i> ${esc(S.team)}</th><th><i class="dot opp"></i> ${esc(S.opp)}</th></tr>`+CMP.map(([k,f])=>`<tr><td>${k}</td><td>${esc(f(c.R.us.tot))}</td><td>${esc(f(c.R.opp.tot))}</td></tr>`).join('');
   $('#ptables').innerHTML=ptable(c,'us')+(showOppTable(c)?ptable(c,'opp'):'');
-  $('#sendSheet').hidden=!sheetOn();$('#sendDoc').hidden=!sheetOn();
+  $('#sendSheet').hidden=!exportOn();$('#sendDoc').hidden=!exportOn();
   $('#plain').textContent=boxText(c);
   if(document.activeElement!==$('#notes'))$('#notes').value=S.notes;
-  $('#hist').innerHTML=S.history.map(g=>`<li><span><b>${esc(g.team)} ${esc(g.us)}, ${esc(g.opp)} ${esc(g.them)}</b> · ${esc(fmtDate(g.date))}</span><button class="btn" data-hc="${esc(g.id)}">Copy</button>${g.payload&&sheetOn()?(g.sent?'<span class="note">In Sheet</span>':`<button class="btn" data-hs="${esc(g.id)}">Send to Sheet</button>`):''}<button class="btn" data-hd="${esc(g.id)}">Delete</button></li>`).join('')||'<li class="note">Games you end and save show up here.</li>';
+  $('#hist').innerHTML=S.history.map(g=>`<li><span><b>${esc(g.team)} ${esc(g.us)}, ${esc(g.opp)} ${esc(g.them)}</b> · ${esc(fmtDate(g.date))}</span><button class="btn" data-hc="${esc(g.id)}">Copy</button>${g.payload&&exportOn()?(g.sent?'<span class="note">In Sheet</span>':`<button class="btn" data-hs="${esc(g.id)}">Send to Sheet</button>`):''}<button class="btn" data-hd="${esc(g.id)}">Delete</button></li>`).join('')||'<li class="note">Games you end and save show up here.</li>';
 }
 function renderSwatches(){
   for(const side of['us','opp']){
@@ -539,7 +545,7 @@ function fillSetup(){
   $('#f-bonus').value=S.bonusAt;$('#f-reset').value=S.bonusReset;$('#f-foulout').value=S.foulOut;
   $('#f-roster').value=S.roster.map(p=>(p.num?p.num+' ':'')+p.name).join('\n');
   $('#f-oroster').value=S.oppRoster.map(p=>(p.num?p.num+' ':'')+p.name).join('\n');
-  renderSwatches();renderPickers();$('#g-url').value=S.sheet.url||'';$('#g-key').value=S.sheet.key||'';$('#x-on').checked=!!(S.xbot&&S.xbot.on);
+  renderSwatches();renderPickers();$('#g-cid').value=S.gclient||'';renderGoogle();$('#g-url').value=S.sheet.url||'';$('#g-key').value=S.sheet.key||'';$('#x-on').checked=!!(S.xbot&&S.xbot.on);
 }
 function render(){applyLook();const c=compute();renderBoard(c);if(S.tab==='game')renderGame(c);if(S.tab==='box')renderBox(c)}
 
@@ -596,7 +602,7 @@ $('#copyText').onclick=()=>copy(boxText(compute()),'Box score');
 $('#copyRecap').onclick=()=>copy(recapText(compute()),'Recap');
 $('#copyCsv').onclick=()=>copy(boxCsv(compute()),'CSV');
 $('#endGame').onclick=ev=>arm(ev.currentTarget,()=>{
-  const c=compute(),entry={id:uid(),date:S.date,team:S.team,opp:S.opp,us:c.R.us.tot.pts,them:c.R.opp.tot.pts,text:boxText(c),csv:boxCsv(c),payload:buildPayload(c),sent:false};S.history.unshift(entry);if(sheetOn())sendHistory(entry.id,true);
+  const c=compute(),entry={id:uid(),date:S.date,team:S.team,opp:S.opp,us:c.R.us.tot.pts,them:c.R.opp.tot.pts,text:boxText(c),csv:boxCsv(c),payload:buildPayload(c),sent:false};S.history.unshift(entry);if(gUse()?!!gToken():sheetOn())sendHistory(entry.id,true);
   S.history=S.history.slice(0,40);S.events=[];S.period=1;S.notes='';S.date=today();S.xbot.us=0;S.xbot.opp=0;sel=pend=assistFor=null;save();render();toast('Game saved. Ready for the next one.')
 },'Tap again to end and save');
 $('#newGame').onclick=ev=>arm(ev.currentTarget,()=>{S.events=[];S.period=1;S.notes='';S.xbot.us=0;S.xbot.opp=0;sel=pend=assistFor=null;save();render();toast('Stats cleared')},'Tap again to clear all stats');
@@ -777,10 +783,96 @@ async function postSheet(body){
   if(!j.ok)throw new Error(j.error||'The Sheet did not accept the game.');
   return j;
 }
+// ---- Google sign-in: each person's own Drive, only files Courtside makes (drive.file) ----
+const GCID_BUILTIN='911328290422-arnnfqqkoff0vb820bv20ra65jhdh42m.apps.googleusercontent.com';// paste the Google client ID here once it's created, so nobody has to enter it
+const gcid=()=>(GCID_BUILTIN||S.gclient||'').trim();
+const gOK=()=>window.top===window&&(location.protocol==='https:'||/^(localhost|127\.0\.0\.1)$/.test(location.hostname));
+const gUse=()=>!!gcid()&&gOK();
+const exportOn=()=>gUse()||sheetOn();
+const gToken=()=>S.gauth&&S.gauth.token&&S.gauth.exp>Date.now()+60000?S.gauth.token:null;
+const GH=['Game ID','Date','Team','Opponent','Team pts','Opp pts','Result','By period','FGM','FGA','3PM','3PA','FTM','FTA','OREB','DREB','REB','AST','STL','BLK','TO','PF','Opp FGM','Opp FGA','Opp 3PM','Opp 3PA','Opp FTM','Opp FTA','Opp OREB','Opp DREB','Opp REB','Opp AST','Opp STL','Opp BLK','Opp TO','Opp PF','Notes','Sent at','JB','Opp JB'];
+const PH=['Game ID','Date','Team','Opponent','Side','#','Player','PTS','FGM','FGA','3PM','3PA','FTM','FTA','OREB','DREB','REB','AST','STL','BLK','TO','PF','JB'];
+const SEASON_TOP=[['Season stats'],['Everything on this tab updates on its own from the Games and Players tabs. GP counts games a player was on the roster.'],[''],
+  ['Team','GP','W','L','Points for','Points against','Avg margin'],
+  ['=SORT(UNIQUE(FILTER(Games!C2:C,Games!C2:C<>"")))','=ARRAYFORMULA(IF(A5:A9="",,COUNTIFS(Games!C2:C,A5:A9)))','=ARRAYFORMULA(IF(A5:A9="",,COUNTIFS(Games!C2:C,A5:A9,Games!G2:G,"W")))','=ARRAYFORMULA(IF(A5:A9="",,COUNTIFS(Games!C2:C,A5:A9,Games!G2:G,"L")))','=ARRAYFORMULA(IF(A5:A9="",,SUMIF(Games!C2:C,A5:A9,Games!E2:E)))','=ARRAYFORMULA(IF(A5:A9="",,SUMIF(Games!C2:C,A5:A9,Games!F2:F)))','=ARRAYFORMULA(IF(A5:A9="",,(E5:E9-F5:F9)/B5:B9))']];
+const SEASON_Q=`=QUERY(Players!A1:W,"select C, G, count(H), sum(H), sum(H)/count(H), sum(I), sum(J), sum(I)/sum(J), sum(K), sum(L), sum(M), sum(N), sum(Q), sum(Q)/count(H), sum(R), sum(R)/count(H), sum(S), sum(T), sum(W), sum(U), sum(V) where E = 'Our team' and G is not null group by C, G order by C, sum(H) desc label C 'Team', G 'Player', count(H) 'GP', sum(H) 'PTS', sum(H)/count(H) 'PPG', sum(I) 'FGM', sum(J) 'FGA', sum(I)/sum(J) 'FG%', sum(K) '3PM', sum(L) '3PA', sum(M) 'FTM', sum(N) 'FTA', sum(Q) 'REB', sum(Q)/count(H) 'RPG', sum(R) 'AST', sum(R)/count(H) 'APG', sum(S) 'STL', sum(T) 'BLK', sum(W) 'JB', sum(U) 'TO', sum(V) 'PF' format sum(H)/count(H) '0.0', sum(I)/sum(J) '0%', sum(Q)/count(H) '0.0', sum(R)/count(H) '0.0'",1)`;
+function gSignIn(next){
+  if(!gUse()){toast('Google sign-in works in the Courtside app on its website.');return}
+  const st=uid()+uid();try{localStorage.setItem('cs.oauth',JSON.stringify({st,next}))}catch(e){}
+  const q=new URLSearchParams({client_id:gcid(),redirect_uri:location.origin+location.pathname,response_type:'token',scope:'https://www.googleapis.com/auth/drive.file openid email',include_granted_scopes:'true',state:st});
+  if(S.gauth&&S.gauth.email)q.set('login_hint',S.gauth.email);else q.set('prompt','select_account');
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?'+q);
+}
+async function gApi(url,opts={}){
+  const t=gToken();if(!t)throw Object.assign(new Error('Sign in to Google first.'),{signin:true});
+  const r=await wait(fetch(url,{...opts,headers:{...(opts.headers||{}),Authorization:'Bearer '+t}}),30000);
+  if(r.status===401){S.gauth.token='';save();throw Object.assign(new Error('Google sign-in expired.'),{signin:true})}
+  if(r.status===404)throw Object.assign(new Error('That Google file is gone.'),{notfound:true});
+  if(!r.ok){let m='';try{m=(await r.json()).error.message}catch(e){}throw new Error('Google said: '+(m||('error '+r.status)))}
+  return r.status===204?{}:r.json();
+}
+const J={'Content-Type':'application/json'};
+const SHEETS='https://sheets.googleapis.com/v4/spreadsheets';
+async function gSeason(){
+  if(S.gseason&&S.gseason.id)return S.gseason;
+  const ss=await gApi(SHEETS,{method:'POST',headers:J,body:JSON.stringify({properties:{title:'Courtside stats season'},sheets:[{properties:{sheetId:0,title:'Season'}},{properties:{sheetId:1,title:'Games',gridProperties:{frozenRowCount:1}}},{properties:{sheetId:2,title:'Players',gridProperties:{frozenRowCount:1}}}]})});
+  const id=ss.spreadsheetId;
+  await gApi(`${SHEETS}/${id}/values:batchUpdate`,{method:'POST',headers:J,body:JSON.stringify({valueInputOption:'USER_ENTERED',data:[{range:'Games!A1',values:[GH]},{range:'Players!A1',values:[PH]},{range:'Season!A1',values:SEASON_TOP},{range:'Season!A11',values:[['Players'],[SEASON_Q]]}]})});
+  const bold=(sid,r,c)=>({repeatCell:{range:{sheetId:sid,startRowIndex:r,endRowIndex:r+1,startColumnIndex:0,endColumnIndex:c},cell:{userEnteredFormat:{textFormat:{bold:true}}},fields:'userEnteredFormat.textFormat.bold'}});
+  try{await gApi(`${SHEETS}/${id}:batchUpdate`,{method:'POST',headers:J,body:JSON.stringify({requests:[bold(0,0,1),bold(0,3,7),bold(0,10,1),bold(0,11,21),bold(1,0,GH.length),bold(2,0,PH.length)]})})}catch(e){}
+  S.gseason={id,url:ss.spreadsheetUrl||`https://docs.google.com/spreadsheets/d/${id}/edit`};save();renderGoogle();
+  return S.gseason;
+}
+// Text that starts like a formula is kept as plain text
+const cell=v=>typeof v==='string'&&/^[=+\-@]/.test(v)?"'"+v:(v===undefined||v===null?'':v);
+async function gSendSeason(pl,again){
+  const sh=await gSeason(),id=pl.game['Game ID'];
+  let got;
+  try{got=await gApi(`${SHEETS}/${sh.id}/values:batchGet?ranges=${encodeURIComponent('Games!A:A')}&ranges=${encodeURIComponent('Players!A:A')}`)}
+  catch(e){if(e.notfound&&!again){S.gseason=null;save();return gSendSeason(pl,true)}throw e}
+  const del=[];
+  [[1,0],[2,1]].forEach(([sid,i])=>{const v=(got.valueRanges&&got.valueRanges[i]&&got.valueRanges[i].values)||[];for(let r=v.length-1;r>=1;r--)if(v[r]&&v[r][0]===id)del.push({deleteDimension:{range:{sheetId:sid,dimension:'ROWS',startIndex:r,endIndex:r+1}}})});
+  if(del.length)await gApi(`${SHEETS}/${sh.id}:batchUpdate`,{method:'POST',headers:J,body:JSON.stringify({requests:del})});
+  const app=(range,rows)=>gApi(`${SHEETS}/${sh.id}/values/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,{method:'POST',headers:J,body:JSON.stringify({values:rows})});
+  await app('Games!A1',[GH.map(h=>cell(pl.game[h]))]);
+  if(pl.players.length)await app('Players!A1',pl.players.map(p=>PH.map(h=>cell(p[h]))));
+  return{ok:true,replaced:del.length>0,url:sh.url};
+}
+function docHtml(d){
+  const tb=t=>'<table border="1" cellpadding="4" style="border-collapse:collapse">'+t.map((r,i)=>'<tr>'+r.map(c=>i?`<td>${esc(c)}</td>`:`<th>${esc(c)}</th>`).join('')+'</tr>').join('')+'</table>';
+  return '<html><body><h1>'+esc(d.title)+'</h1>'+(d.lines||[]).map(l=>'<p>'+esc(l)+'</p>').join('')+(d.sections||[]).map(x=>'<h2>'+esc(x.heading)+'</h2>'+(x.table&&x.table.length?tb(x.table):'')+(x.after?'<p>'+esc(x.after)+'</p>':'')).join('')+(d.footer?'<p><i>'+esc(d.footer)+'</i></p>':'')+'</body></html>';
+}
+async function gSendDoc(d){
+  const prev=S.gdocs[d.id],b='cs'+uid()+uid();
+  const meta=prev?{name:d.title}:{name:d.title,mimeType:'application/vnd.google-apps.document'};
+  const body=`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n${docHtml(d)}\r\n--${b}--`;
+  const url=prev?`https://www.googleapis.com/upload/drive/v3/files/${prev.id}?uploadType=multipart&fields=id,webViewLink`:'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,webViewLink';
+  let f;
+  try{f=await gApi(url,{method:prev?'PATCH':'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body})}
+  catch(e){if(prev&&!e.signin){delete S.gdocs[d.id];save();return gSendDoc(d)}throw e}
+  const link=f.webViewLink||`https://docs.google.com/document/d/${f.id}/edit`;
+  S.gdocs[d.id]={id:f.id,url:link};save();
+  return{ok:true,url:link,updated:!!prev};
+}
+const exportSheet=pl=>gUse()?gSendSeason(pl):postSheet(pl);
+const exportDoc=d=>gUse()?gSendDoc(d):postSheet({doc:d});
+function linkMsg(m,text,url,label){m.textContent=text;if(url&&/^https:\/\/docs\.google\.com\//.test(url)){const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent=label;m.append(' ',a)}}
+function renderGoogle(){
+  const who=$('#g-who'),inb=$('#g-in'),out=$('#g-out');if(!who)return;
+  out.hidden=!(S.gauth&&S.gauth.email);inb.textContent=S.gauth&&S.gauth.email?'Switch Google account':'Sign in with Google';
+  if(!gcid()){inb.disabled=true;who.textContent='Google sign-in needs a one-time setup by whoever runs this app (a Google client ID).';return}
+  if(!gOK()){inb.disabled=true;who.textContent='Google sign-in works in the Courtside app on its website, not inside Claude.';return}
+  inb.disabled=false;
+  if(S.gauth&&S.gauth.email){linkMsg(who,'Signed in as '+S.gauth.email+'.'+(S.gseason?'':' Your season Sheet is made on your first send.'),S.gseason&&S.gseason.url,'Open season Sheet')}
+  else who.textContent='Not signed in. Your games stay on this phone until you sign in.';
+}
 async function sendHistory(id,quiet){
   const g=S.history.find(x=>x.id===id);if(!g||!g.payload)return;
-  try{await postSheet(g.payload);g.sent=true;save();render();toast(`${g.team} vs ${g.opp} sent to your Google Sheet`)}
-  catch(e){if(!quiet)toast(e.message);else $('#sheetMsg').textContent='Not sent to the Sheet yet: '+e.message+' Use Send to Sheet under Saved games.'}
+  try{await exportSheet(g.payload);g.sent=true;save();render();toast(`${g.team} vs ${g.opp} sent to your Google Sheet`)}
+  catch(e){
+    if(e.signin&&!quiet){gSignIn('hist:'+id);return}
+    if(!quiet)toast(e.message);else $('#sheetMsg').textContent='Not sent to the Sheet yet: '+e.message+' Use Send to Sheet under Saved games.';
+  }
 }
 // A recap Doc built from the box score; the Sheet's script turns it into a Google Doc
 function buildDoc(c){
@@ -810,21 +902,34 @@ function buildDoc(c){
 $('#sendDoc').onclick=async ev=>{
   const b=ev.currentTarget,m=$('#sheetMsg');b.disabled=true;m.textContent='Making the recap Doc…';
   try{
-    const r=await postSheet({doc:buildDoc(compute())});
-    m.textContent='';
-    if(r.url&&/^https:\/\/docs\.google\.com\//.test(r.url)){
-      m.append(r.updated?'Recap Doc updated. ':'Recap Doc created in your Google Drive. ');
-      const a=document.createElement('a');a.href=r.url;a.target='_blank';a.rel='noopener';a.textContent='Open the Doc';m.append(a);
-    }else m.textContent=r.unconfirmed?'Sent. The recap Doc should be in your Google Drive in a moment.':'Recap Doc created in your Google Drive.';
-    toast('Recap sent to Google Docs');
-  }catch(e){m.textContent=/No game|doc|unknown|DocumentApp|permission|authoriz/i.test(e.message)?'Google Docs needs one more step: update the script in your Sheet (see Code.gs), then try again.':e.message}
+    const r=await exportDoc(buildDoc(compute()));
+    if(r.url)linkMsg(m,r.updated?'Recap Doc updated.':'Recap Doc saved to your Google Drive.',r.url,'Open the Doc');
+    else m.textContent=r.unconfirmed?'Sent. The recap Doc should be in your Google Drive in a moment.':'Recap Doc created in your Google Drive.';
+    toast('Recap saved to Google Docs');
+  }catch(e){if(e.signin){gSignIn('doc');return}m.textContent=gUse()?e.message:/No game|doc|unknown|DocumentApp|permission|authoriz/i.test(e.message)?'Google Docs needs one more step: update the script in your Sheet (see Code.gs), then try again.':e.message}
   finally{b.disabled=false}
 };
 $('#sendSheet').onclick=async ev=>{
   const b=ev.currentTarget,m=$('#sheetMsg');b.disabled=true;m.textContent='Sending to your Google Sheet…';
-  try{const r=await postSheet(buildPayload(compute()));m.textContent=r.unconfirmed?'Sent. Open the Sheet to check it arrived.':`Sent to your Google Sheet${r.replaced?' (updated the earlier copy of this game)':''}.`;toast('Sent to Google Sheet')}
-  catch(e){m.textContent=e.message}finally{b.disabled=false}
+  try{const r=await exportSheet(buildPayload(compute()));if(r.unconfirmed)m.textContent='Sent. Open the Sheet to check it arrived.';else linkMsg(m,`Sent to your season Sheet${r.replaced?' (replaced the earlier copy of this game)':''}.`,r.url,'Open the Sheet');toast('Sent to Google Sheet')}
+  catch(e){if(e.signin){gSignIn('sheet');return}m.textContent=e.message}finally{b.disabled=false}
 };
+$('#g-in').onclick=()=>gSignIn('signin');
+$('#g-out').onclick=()=>{const t=S.gauth&&S.gauth.token;if(t)try{fetch('https://oauth2.googleapis.com/revoke?token='+encodeURIComponent(t),{method:'POST'}).catch(()=>{})}catch(e){}S.gauth=null;save();renderGoogle();render();toast('Signed out of Google')};
+$('#g-cid').addEventListener('input',e=>{S.gclient=e.target.value.trim();save();renderGoogle();render()});
+async function gReturn(){
+  if(!/(^|[#&])(access_token|error)=/.test(location.hash))return;
+  const h=new URLSearchParams(location.hash.slice(1));let saved=null;try{saved=JSON.parse(localStorage.getItem('cs.oauth'))}catch(e){}
+  try{history.replaceState(null,'',location.pathname+location.search);localStorage.removeItem('cs.oauth')}catch(e){}
+  if(!saved||h.get('state')!==saved.st)return;
+  if(h.get('error')||!h.get('access_token')){toast('Google sign-in was cancelled');return}
+  S.gauth={token:h.get('access_token'),exp:Date.now()+(+h.get('expires_in')||3600)*1000,email:(S.gauth&&S.gauth.email)||''};save();
+  try{const u=await gApi('https://www.googleapis.com/oauth2/v3/userinfo');S.gauth.email=u.email||S.gauth.email;save()}catch(e){}
+  render();if(S.tab==='setup')fillSetup();
+  const n=saved.next||'';
+  if(n==='sheet')$('#sendSheet').click();else if(n==='doc')$('#sendDoc').click();else if(n.startsWith('hist:'))sendHistory(n.slice(5),false);
+  else toast('Signed in to Google'+(S.gauth.email?' as '+S.gauth.email:''));
+}
 $('#g-test').onclick=async()=>{
   const m=$('#g-msg');if(!sheetOn()){m.textContent='Paste the Web app link (it starts with https://script.google.com) and the Sheet key first.';return}
   m.textContent='Checking…';
@@ -973,6 +1078,7 @@ let wl=null;const wake=async()=>{try{if(!wl&&navigator.wakeLock){wl=await naviga
 document.addEventListener('pointerdown',wake,{passive:true});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')wl=null});
 render();if(S.tab==='setup')fillSetup();
+gReturn();
 }
 </script>
 </body>
