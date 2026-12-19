@@ -135,8 +135,9 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
         <button class="k" data-s="stl">Steal</button><button class="k" data-s="blk">Block</button><button class="k bad" data-s="to">Turnover</button>
       </div></div>
       <div class="grp"><div class="keys"><button class="k bad" data-s="pf" style="grid-column:span 3">Foul</button></div></div>
-      <div class="quick opp" id="quick"><div class="grp" style="margin:0"><h3><i class="dot"></i><span id="quickLbl">Opponent quick score</span></h3><div class="keys">
-        <button class="k" data-q="q1">+1</button><button class="k" data-q="q2">+2</button><button class="k" data-q="q3">+3</button><button class="k bad" data-q="pf">Foul</button>
+      <div class="quick opp" id="quick"><div class="grp" style="margin:0"><h3><i class="dot"></i><span id="quickLbl">Opponent quick buttons</span></h3><div class="keys">
+        <button class="k mk" data-q="fm" aria-label="Made free throw, plus 1">+1</button><button class="k mk" data-q="2m">+2</button><button class="k mk" data-q="3m">+3</button><button class="k bad" data-q="pf">Foul</button>
+        <button class="k ms" data-q="fx">Miss FT</button><button class="k ms" data-q="2x">Miss 2</button><button class="k ms" data-q="3x">Miss 3</button><button class="k" data-q="reb">Rebound</button>
       </div></div></div>
     </div>
     <div style="grid-area:log">
@@ -161,6 +162,8 @@ tr.dim td{color:var(--mut)}
 tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
 .pts{font-weight:700}
 #cmp{max-width:560px}
+.bx th:nth-child(1),.bx td:nth-child(1){position:sticky;left:0;z-index:1;width:40px;min-width:40px;max-width:40px;background:var(--bg)}
+.bx th:nth-child(2),.bx td:nth-child(2){position:sticky;left:40px;z-index:1;background:var(--bg);box-shadow:inset -1px 0 0 var(--line);max-width:150px}
 .lead{margin:8px 0 0;font-size:15px}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 pre{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;font:15px/1.5 Inter,system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -183,15 +186,17 @@ dl.gl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:15px}dl
   <h3 class="th">Team comparison</h3>
   <div class="scroll"><table id="cmp"></table></div>
   <div id="ptables"></div>
-  <p class="note">FG counts 2s and 3s. Grey rows have no stats logged. Points from the opponent quick-score buttons count toward the score but not shooting.</p>
+  <p class="note">FG counts 2s and 3s. Grey rows have no stats logged. Opponent quick buttons are logged under Team / unsure. Scroll sideways for every stat; the number and name stay put.</p>
   <label for="notes">Game notes <span class="help">(goes at the bottom of the copied box score)</span></label>
   <textarea id="notes" rows="3" placeholder="Great ball movement in the 3rd. Work on boxing out."></textarea>
   <div class="row">
     <button class="btn pri" id="copyText">Copy box score</button>
     <button class="btn" id="copyRecap">Copy quick recap</button>
     <button class="btn" id="copyCsv">Copy as CSV (spreadsheet)</button>
+    <button class="btn" id="sendSheet" hidden>Send to Google Sheet</button>
     <button class="btn" id="endGame">End game and save</button>
   </div>
+  <p class="note" id="sheetMsg" aria-live="polite"></p>
   <details id="plainWrap"><summary>Preview what gets copied</summary><pre id="plain"></pre></details>
   <h3>Saved games</h3>
   <ul class="hist" id="hist"></ul>
@@ -268,6 +273,15 @@ dl.gl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:15px}dl
     <button data-size="auto">Auto</button><button data-size="compact">Compact</button><button data-size="large">Large</button><button data-size="xl">Extra large</button>
   </div>
 
+  <h3 style="margin-top:24px">Google Sheet</h3>
+  <p class="help" style="margin:0">Send each game to your season Sheet, which keeps player totals and averages. Paste the Web app link and key from the Sheet setup.</p>
+  <div class="two">
+    <div><label for="g-url">Web app link</label><input id="g-url" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></div>
+    <div><label for="g-key">Sheet key</label><input id="g-key" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+  </div>
+  <div class="row"><button class="btn" id="g-test">Test connection</button></div>
+  <p class="note" id="g-msg" aria-live="polite"></p>
+
   <h3 style="margin-top:24px">XbotGo camera</h3>
   <label class="chk"><input type="checkbox" id="x-on"> I'm also keeping the XbotGo scoreboard</label>
   <p class="help" style="margin:0">Track every play here. A bar on the scoreboard shows when XbotGo's score is behind and the exact score to enter. Update it at timeouts and between quarters, then tap Done.</p>
@@ -307,7 +321,7 @@ const SEED_TEAMS=[
   {id:'stmark',name:'St. Mark',color:'#1f4fbf',roster:[[11,'Sai Jayachandran'],[4,'Brian Pluim'],[21,'Frankie Kelly'],[1,'Jonathan Mayzck'],[2,'Landon Bowman'],['','Patrick Somers'],[3,'Tucker Farmer'],[15,'Wesley Zhou'],[5,'Will West']]}
 ].map(t=>({...t,roster:t.roster.map(([n,m])=>({num:String(n),name:m}))}));
 const SAMPLE=[[3,'Jordan'],[5,'Maya'],[10,'Ava'],[12,'Riley'],[14,'Sam'],[21,'Chris'],[23,'Taylor'],[33,'Devin']];
-const fresh=()=>({v:2,team:'Eagles',opp:'Hawks',date:today(),periods:4,bonusAt:7,bonusReset:'half',foulOut:5,colors:{...DEF},size:'auto',view:'auto',shortNames:true,xbot:{on:false,us:0,opp:0},teams:JSON.parse(JSON.stringify(SEED_TEAMS)),roster:SAMPLE.map(([n,m])=>({id:uid(),num:String(n),name:m})),oppRoster:[],sample:true,events:[],period:1,notes:'',history:[],tab:'game'});
+const fresh=()=>({v:2,team:'Eagles',opp:'Hawks',date:today(),periods:4,bonusAt:7,bonusReset:'half',foulOut:5,colors:{...DEF},size:'auto',view:'auto',shortNames:true,xbot:{on:false,us:0,opp:0},sheet:{url:'',key:''},teams:JSON.parse(JSON.stringify(SEED_TEAMS)),roster:SAMPLE.map(([n,m])=>({id:uid(),num:String(n),name:m})),oppRoster:[],sample:true,events:[],period:1,notes:'',history:[],tab:'game'});
 function migrate(o){
   if(o&&o.v===1){o.events=(o.events||[]).map(e=>e.o?{id:e.id,p:e.p,side:'opp',pid:'team',t:{o1:'q1',o2:'q2',o3:'q3',opf:'pf'}[e.t]||e.t}:{id:e.id,p:e.p,side:'us',pid:e.pid,t:e.t});o.v=2}
   return o&&o.v===2?o:null;
@@ -317,6 +331,7 @@ try{S=migrate(JSON.parse(localStorage.getItem(KEY)))}catch(e){canSave=false}
 S=S?{...fresh(),...S}:fresh();
 if(!S.colors||typeof S.colors!=='object')S.colors={...DEF};
 if(!S.xbot||typeof S.xbot!=='object')S.xbot={on:false,us:0,opp:0};
+if(!S.sheet||typeof S.sheet!=='object')S.sheet={url:'',key:''};
 let sel=null,pend=null,assistFor=null;
 
 function save(){if(!canSave)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){canSave=false}}
@@ -364,7 +379,7 @@ function record(side,pid,t){
 }
 
 function renderBoard(c){
-  $('#usName').textContent=S.team;$('#oppName').textContent=S.opp;$('#quickLbl').textContent=S.opp+' quick score';
+  $('#usName').textContent=S.team;$('#oppName').textContent=S.opp;$('#quickLbl').textContent=S.opp+' quick buttons';
   $('#usScore').textContent=c.R.us.tot.pts;$('#oppScore').textContent=c.R.opp.tot.pts;$('#per').textContent=perLabel(S.period);
   const uf=teamFouls('us'),of=teamFouls('opp');
   $('#usFouls').innerHTML='Fouls '+uf+(of>=S.bonusAt?'<span class="bonus">Bonus</span>':'');
@@ -470,7 +485,7 @@ function ptable(c,side){
   const T=c.R[side];
   const row=(n,name,s,cls)=>`<tr class="${cls}"><td>${esc(n)}</td><td class="nm">${esc(name)}</td>${vals(s).map((v,i)=>`<td class="${i?'':'pts'}">${v}</td>`).join('')}</tr>`;
   const ld=leaders(c,side);
-  return `<h3 class="th ${side}"><i class="dot"></i>${esc(tname(side))}</h3><div class="scroll"><table><tr><th>#</th><th>Player</th>${cols.map(x=>`<th>${x}</th>`).join('')}</tr>`
+  return `<h3 class="th ${side}"><i class="dot"></i>${esc(tname(side))}</h3><div class="scroll"><table class="bx"><tr><th>#</th><th>Player</th>${cols.map(x=>`<th>${x}</th>`).join('')}</tr>`
     +rosterOf(side).map(p=>{const s=T.by[p.id]||blank();return row(p.num,p.name,s,any(s)?'':'dim')}).join('')
     +(any(T.by.team)?row('','Team / unsure',T.by.team,''):'')+row('','Total',T.tot,'tot')+'</table></div>'
     +(ld.length?`<p class="lead"><b>Leaders:</b> ${esc(ld.join(' · '))}</p>`:'');
@@ -484,9 +499,10 @@ function renderBox(c){
   $('#perTable').innerHTML=h+'<th>Final</th></tr>'+ru+`<td class="pts">${u}</td></tr>`+ro+`<td class="pts">${o}</td></tr>`;
   $('#cmp').innerHTML=`<tr><th></th><th><i class="dot us"></i> ${esc(S.team)}</th><th><i class="dot opp"></i> ${esc(S.opp)}</th></tr>`+CMP.map(([k,f])=>`<tr><td>${k}</td><td>${esc(f(c.R.us.tot))}</td><td>${esc(f(c.R.opp.tot))}</td></tr>`).join('');
   $('#ptables').innerHTML=ptable(c,'us')+(showOppTable(c)?ptable(c,'opp'):'');
+  $('#sendSheet').hidden=!sheetOn();
   $('#plain').textContent=boxText(c);
   if(document.activeElement!==$('#notes'))$('#notes').value=S.notes;
-  $('#hist').innerHTML=S.history.map(g=>`<li><span><b>${esc(g.team)} ${esc(g.us)}, ${esc(g.opp)} ${esc(g.them)}</b> · ${esc(fmtDate(g.date))}</span><button class="btn" data-hc="${esc(g.id)}">Copy</button><button class="btn" data-hd="${esc(g.id)}">Delete</button></li>`).join('')||'<li class="note">Games you end and save show up here.</li>';
+  $('#hist').innerHTML=S.history.map(g=>`<li><span><b>${esc(g.team)} ${esc(g.us)}, ${esc(g.opp)} ${esc(g.them)}</b> · ${esc(fmtDate(g.date))}</span><button class="btn" data-hc="${esc(g.id)}">Copy</button>${g.payload&&sheetOn()?(g.sent?'<span class="note">In Sheet</span>':`<button class="btn" data-hs="${esc(g.id)}">Send to Sheet</button>`):''}<button class="btn" data-hd="${esc(g.id)}">Delete</button></li>`).join('')||'<li class="note">Games you end and save show up here.</li>';
 }
 function renderSwatches(){
   for(const side of['us','opp']){
@@ -500,7 +516,7 @@ function fillSetup(){
   $('#f-bonus').value=S.bonusAt;$('#f-reset').value=S.bonusReset;$('#f-foulout').value=S.foulOut;
   $('#f-roster').value=S.roster.map(p=>(p.num?p.num+' ':'')+p.name).join('\n');
   $('#f-oroster').value=S.oppRoster.map(p=>(p.num?p.num+' ':'')+p.name).join('\n');
-  renderSwatches();renderPickers();$('#x-on').checked=!!(S.xbot&&S.xbot.on);
+  renderSwatches();renderPickers();$('#g-url').value=S.sheet.url||'';$('#g-key').value=S.sheet.key||'';$('#x-on').checked=!!(S.xbot&&S.xbot.on);
 }
 function render(){applyLook();const c=compute();renderBoard(c);if(S.tab==='game')renderGame(c);if(S.tab==='box')renderBox(c)}
 
@@ -523,6 +539,7 @@ function parseRoster(text,old,side,byName){
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.tab){S.tab=d.tab;save();render();if(d.tab==='setup')fillSetup();scrollTo(0,0);return}
+  if(d.hs){sendHistory(d.hs,false);return}
   if(d.xdone){const c=compute();S.xbot.us=c.R.us.tot.pts;S.xbot.opp=c.R.opp.tot.pts;save();render();toast('XbotGo marked up to date');return}
   if(d.savet){$('#applyRoster').click();saveTeam(d.savet==='opp'?'opp':'us');return}
   if(d.delt){const side=d.delt==='opp'?'opp':'us',t=findTeam(tname(side));if(t)arm(b,()=>{S.teams=S.teams.filter(x=>x!==t);save();renderPickers();toast('Removed '+t.name+' from saved teams')},'Tap to delete');return}
@@ -533,7 +550,10 @@ document.addEventListener('click',ev=>{
     if(pend){const t=pend;pend=null;sel=null;record(side,d.pid,t)}
     else{sel=(sel&&sel.side===side&&sel.pid===d.pid)?null:{side,pid:d.pid};assistFor=null;render()}return}
   if(d.s){if(sel){const s=sel;sel=null;record(s.side,s.pid,d.s)}else{assistFor=null;pend=pend===d.s?null:d.s;render()}return}
-  if(d.q){pend=null;sel=null;record('opp','team',d.q);return}
+  if(d.q){pend=null;sel=null;let t=d.q;
+    // One Rebound button: after their own miss it's offensive, otherwise defensive
+    if(t==='reb'){const miss=[...S.events].reverse().find(e=>e.t==='2x'||e.t==='3x'||e.t==='fx');t=miss&&miss.side==='opp'?'or':'dr'}
+    record('opp','team',t);return}
   if(d.a){if(d.a!=='none'&&assistFor){const e={id:uid(),p:S.period,side:assistFor.side,pid:d.a,t:'ast'};S.events.push(e);toast(desc(e));buzz();save()}assistFor=null;render();return}
   if(d.del){arm(b,()=>{S.events=S.events.filter(e=>e.id!==d.del);save();render();toast('Play removed')},'Remove?');return}
   if(d.hc){const g=S.history.find(x=>x.id===d.hc);if(g)copy(g.text,'Box score');return}
@@ -550,7 +570,7 @@ $('#copyText').onclick=()=>copy(boxText(compute()),'Box score');
 $('#copyRecap').onclick=()=>copy(recapText(compute()),'Recap');
 $('#copyCsv').onclick=()=>copy(boxCsv(compute()),'CSV');
 $('#endGame').onclick=ev=>arm(ev.currentTarget,()=>{
-  const c=compute();S.history.unshift({id:uid(),date:S.date,team:S.team,opp:S.opp,us:c.R.us.tot.pts,them:c.R.opp.tot.pts,text:boxText(c),csv:boxCsv(c)});
+  const c=compute(),entry={id:uid(),date:S.date,team:S.team,opp:S.opp,us:c.R.us.tot.pts,them:c.R.opp.tot.pts,text:boxText(c),csv:boxCsv(c),payload:buildPayload(c),sent:false};S.history.unshift(entry);if(sheetOn())sendHistory(entry.id,true);
   S.history=S.history.slice(0,40);S.events=[];S.period=1;S.notes='';S.date=today();S.xbot.us=0;S.xbot.opp=0;sel=pend=assistFor=null;save();render();toast('Game saved. Ready for the next one.')
 },'Tap again to end and save');
 $('#newGame').onclick=ev=>arm(ev.currentTarget,()=>{S.events=[];S.period=1;S.notes='';S.xbot.us=0;S.xbot.opp=0;sel=pend=assistFor=null;save();render();toast('Stats cleared')},'Tap again to clear all stats');
@@ -561,6 +581,56 @@ $('#applyRoster').onclick=()=>{
   S.roster=a.list;S.oppRoster=b.list;S.sample=false;sel=null;save();fillSetup();render();
   toast(`Saved: ${a.count} ${S.team} players`+(b.count?`, ${b.count} ${S.opp} players`:'')+(a.kept+b.kept?` (kept ${a.kept+b.kept} with stats)`:''));
 };
+// ---- Google Sheet: one tap sends the game to the season Sheet's Apps Script (see google-sheets/Code.gs) ----
+const sheetOn=()=>!!(S.sheet&&/^https:\/\/script\.google(usercontent)?\.com\//.test(S.sheet.url||'')&&S.sheet.key);
+function buildPayload(c){
+  const id=`${S.date} ${S.team} vs ${S.opp}`,t=c.R.us.tot,o=c.R.opp.tot,ps=[];
+  for(let p=1;p<=c.maxP;p++){const x=c.per[p]||{us:0,opp:0};ps.push(perLabel(p)+' '+x.us+'-'+x.opp)}
+  const line=(s,pre)=>({[pre+'FGM']:s.fgm,[pre+'FGA']:s.fga,[pre+'3PM']:s.tpm,[pre+'3PA']:s.tpa,[pre+'FTM']:s.ftm,[pre+'FTA']:s.fta,[pre+'OREB']:s.or,[pre+'DREB']:s.dr,[pre+'REB']:s.or+s.dr,[pre+'AST']:s.ast,[pre+'STL']:s.stl,[pre+'BLK']:s.blk,[pre+'TO']:s.to,[pre+'PF']:s.pf});
+  const game={'Game ID':id,'Date':S.date,'Team':S.team,'Opponent':S.opp,'Team pts':t.pts,'Opp pts':o.pts,'Result':t.pts>o.pts?'W':t.pts<o.pts?'L':'T','By period':ps.join(', '),...line(t,''),...line(o,'Opp '),'Notes':S.notes||'','Sent at':new Date().toLocaleString()};
+  const players=[];
+  for(const side of showOppTable(c)||any(c.R.opp.by.team)?['us','opp']:['us']){
+    const T=c.R[side],base={'Game ID':id,'Date':S.date,'Team':S.team,'Opponent':S.opp,'Side':side==='us'?'Our team':'Opponent'};
+    const row=(num,name,st)=>({...base,'#':num,'Player':name,'PTS':st.pts,...line(st,'')});
+    for(const p of rosterOf(side))players.push(row(p.num,p.name,T.by[p.id]||blank()));
+    if(any(T.by.team))players.push(row('','Team (not sure who)',T.by.team));
+  }
+  return{game,players};
+}
+async function postSheet(body){
+  if(window.top!==window)throw new Error('Sending to Google Sheets works in the Courtside app on Vercel, not inside Claude.');
+  if(navigator.onLine===false)throw new Error('No signal right now. The game is saved, so you can send it later.');
+  const init={method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({key:S.sheet.key,...body})};
+  let r;
+  try{r=await wait(fetch(S.sheet.url,init),25000)}
+  catch(e){
+    if(e&&e.message==='timeout')throw new Error('The Sheet took too long to answer. Try again.');
+    // The browser may block reading Google's reply; send again without reading it (resending replaces, never duplicates)
+    await wait(fetch(S.sheet.url,{...init,mode:'no-cors'}),25000);return{ok:true,unconfirmed:true};
+  }
+  let j=null;try{j=await r.json()}catch(e){}
+  if(!j)return{ok:true,unconfirmed:true};
+  if(!j.ok)throw new Error(j.error||'The Sheet did not accept the game.');
+  return j;
+}
+async function sendHistory(id,quiet){
+  const g=S.history.find(x=>x.id===id);if(!g||!g.payload)return;
+  try{await postSheet(g.payload);g.sent=true;save();render();toast(`${g.team} vs ${g.opp} sent to your Google Sheet`)}
+  catch(e){if(!quiet)toast(e.message);else $('#sheetMsg').textContent='Not sent to the Sheet yet: '+e.message+' Use Send to Sheet under Saved games.'}
+}
+$('#sendSheet').onclick=async ev=>{
+  const b=ev.currentTarget,m=$('#sheetMsg');b.disabled=true;m.textContent='Sending to your Google Sheet…';
+  try{const r=await postSheet(buildPayload(compute()));m.textContent=r.unconfirmed?'Sent. Open the Sheet to check it arrived.':`Sent to your Google Sheet${r.replaced?' (updated the earlier copy of this game)':''}.`;toast('Sent to Google Sheet')}
+  catch(e){m.textContent=e.message}finally{b.disabled=false}
+};
+$('#g-test').onclick=async()=>{
+  const m=$('#g-msg');if(!sheetOn()){m.textContent='Paste the Web app link (it starts with https://script.google.com) and the Sheet key first.';return}
+  m.textContent='Checking…';
+  try{const r=await postSheet({test:true});m.textContent=r.unconfirmed?'Sent a test, but Google did not confirm. Try Send to Google Sheet after a game and check the Sheet.':'Connected to your Google Sheet.'}
+  catch(e){m.textContent=e.message}
+};
+for(const [id,k] of [['#g-url','url'],['#g-key','key']])$(id).addEventListener('input',e=>{S.sheet[k]=e.target.value.trim();save()});
+
 // ---- Saved teams: pick a team to fill name, color and roster for either side ----
 if(!Array.isArray(S.teams))S.teams=JSON.parse(JSON.stringify(SEED_TEAMS));
 const findTeam=name=>S.teams.find(t=>t.name.trim().toLowerCase()===String(name||'').trim().toLowerCase());
