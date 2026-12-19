@@ -36,7 +36,9 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <style>
 .board{position:sticky;top:0;z-index:5;background:#0d1726;color:#fff;padding:8px max(3vw,10px) 0;box-shadow:0 2px 10px #0004}
 .brow{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;max-width:900px;margin:0 auto}
-.side{text-align:center;background:var(--c);color:var(--ci);border-radius:12px;padding:4px 6px;box-shadow:inset 0 0 0 1px #ffffff30}
+.side{display:block;width:100%;font:inherit;border:0;cursor:pointer;text-align:center;background:var(--c);color:var(--ci);border-radius:12px;padding:4px 6px;box-shadow:inset 0 0 0 1px #ffffff30;transition:transform .1s}
+.side:active{transform:scale(.97)}
+.side[aria-pressed=true]{box-shadow:inset 0 0 0 1px #ffffff30,0 0 0 3px #0d1726,0 0 0 6px var(--ball)}
 .tn{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sc{font-size:clamp(38px,4vh + 3vw,72px);line-height:1.05}
 .tf{font-size:13px;min-height:20px}
@@ -55,9 +57,9 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 </style>
 <header class="board">
   <div class="brow">
-    <div class="side us"><div class="tn" id="usName">Us</div><div class="sc num" id="usScore">0</div><div class="tf" id="usFouls"></div></div>
+    <button class="side us" data-pickside="us" aria-pressed="false"><div class="tn" id="usName">Us</div><div class="sc num" id="usScore">0</div><div class="tf" id="usFouls"></div></button>
     <div class="mid"><button id="perPrev" aria-label="Previous period">‹</button><div class="per num" id="per" aria-live="polite">Q1</div><button id="perNext" aria-label="Next period">›</button></div>
-    <div class="side opp"><div class="tn" id="oppName">Them</div><div class="sc num" id="oppScore">0</div><div class="tf" id="oppFouls"></div></div>
+    <button class="side opp" data-pickside="opp" aria-pressed="false"><div class="tn" id="oppName">Them</div><div class="sc num" id="oppScore">0</div><div class="tf" id="oppFouls"></div></button>
   </div>
   <div class="xs" id="xsync" hidden aria-live="polite"></div>
   <nav class="tabs" role="tablist">
@@ -71,6 +73,13 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .game{display:grid;gap:14px;grid-template-areas:"pl" "pad" "log"}
 @media (min-width:900px),(orientation:landscape) and (min-width:640px){.game{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"pl pad" "log pad";align-items:start}}
 .hint{margin:0 0 8px;font-weight:600;min-height:24px}
+.voice{display:flex;gap:8px}
+.voice input{flex:1;min-height:52px;font-size:17px;border:2px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--card)}
+.voice input:focus{border-color:var(--ball);outline:none}
+.voice .btn{min-height:52px;flex:none}
+.voice .btn[aria-pressed=true]{background:var(--out);border-color:var(--out);color:#fff}
+.vmsg{margin:4px 0 10px;font-size:14px;min-height:20px;color:var(--mut)}
+.vmsg.ok{color:var(--make);font-weight:600}.vmsg.bad{color:var(--out);font-weight:600}
 .note{font-size:13px;color:var(--mut);margin:6px 0 0}
 .seg{display:flex;gap:4px;background:var(--well);border-radius:12px;padding:4px;margin-bottom:10px}
 .seg button{flex:1;min-height:44px;border:0;border-radius:9px;background:none;font-weight:700;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;overflow:hidden}
@@ -101,7 +110,7 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 .k.bad{border-color:var(--ink)}
 .k.pend{box-shadow:0 0 0 3px var(--ball);border-color:var(--ball)}
 .quick{background:var(--well);border-radius:12px;padding:10px}
-.quick .keys{grid-template-columns:repeat(4,minmax(0,1fr))}
+.quick .keys{grid-template-columns:repeat(3,minmax(0,1fr))}
 .logbar{display:flex;justify-content:space-between;align-items:center;margin:0 0 6px;gap:8px}
 .logbar h3{margin:0;font-size:16px}
 .btn{min-height:44px;border-radius:10px;border:2px solid var(--line);background:var(--card);padding:0 14px;font-weight:600}
@@ -118,7 +127,13 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
 <section id="v-game">
   <div class="game">
     <div style="grid-area:pl">
+      <div class="voice">
+        <input id="vbox" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Say or type a play" placeholder="Say or type a play: “21 made two”">
+        <button class="btn" id="vmic" type="button" hidden aria-pressed="false">Speak</button>
+      </div>
+      <p class="vmsg" id="vmsg" aria-live="polite"></p>
       <div class="seg" id="seg" hidden></div>
+      <div class="seg" id="fmt" hidden></div>
       <div id="assist" class="assist" hidden></div>
       <p class="hint" id="hint" aria-live="polite"></p>
       <div id="grids"></div>
@@ -132,12 +147,13 @@ button{cursor:pointer;-webkit-tap-highlight-color:transparent}
       </div></div>
       <div class="grp"><h3>Effort plays</h3><div class="keys">
         <button class="k" data-s="or">Off. rebound</button><button class="k" data-s="dr">Def. rebound</button><button class="k" data-s="ast">Assist</button>
-        <button class="k" data-s="stl">Steal</button><button class="k" data-s="blk">Block</button><button class="k bad" data-s="to">Turnover</button>
+        <button class="k" data-s="stl">Steal</button><button class="k" data-s="blk">Block</button><button class="k" data-s="jb">Jump ball</button>
       </div></div>
-      <div class="grp"><div class="keys"><button class="k bad" data-s="pf" style="grid-column:span 3">Foul</button></div></div>
+      <div class="grp"><div class="keys"><button class="k bad" data-s="to">Turnover</button><button class="k bad" data-s="pf" style="grid-column:span 2">Foul</button></div></div>
       <div class="quick opp" id="quick"><div class="grp" style="margin:0"><h3><i class="dot"></i><span id="quickLbl">Opponent quick buttons</span></h3><div class="keys">
-        <button class="k mk" data-q="fm" aria-label="Made free throw, plus 1">+1</button><button class="k mk" data-q="2m">+2</button><button class="k mk" data-q="3m">+3</button><button class="k bad" data-q="pf">Foul</button>
-        <button class="k ms" data-q="fx">Miss FT</button><button class="k ms" data-q="2x">Miss 2</button><button class="k ms" data-q="3x">Miss 3</button><button class="k" data-q="reb">Rebound</button>
+        <button class="k mk" data-q="fm" aria-label="Made free throw, plus 1">+1</button><button class="k mk" data-q="2m">+2</button><button class="k mk" data-q="3m">+3</button>
+        <button class="k ms" data-q="fx">Miss FT</button><button class="k ms" data-q="2x">Miss 2</button><button class="k ms" data-q="3x">Miss 3</button>
+        <button class="k" data-q="reb">Rebound</button><button class="k bad" data-q="to">Turnover</button><button class="k bad" data-q="pf">Foul</button>
       </div></div></div>
     </div>
     <div style="grid-area:log">
@@ -194,6 +210,7 @@ dl.gl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:15px}dl
     <button class="btn" id="copyRecap">Copy quick recap</button>
     <button class="btn" id="copyCsv">Copy as CSV (spreadsheet)</button>
     <button class="btn" id="sendSheet" hidden>Send to Google Sheet</button>
+    <button class="btn" id="sendDoc" hidden>Send to Google Docs</button>
     <button class="btn" id="endGame">End game and save</button>
   </div>
   <p class="note" id="sheetMsg" aria-live="polite"></p>
@@ -211,6 +228,7 @@ dl.gl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:15px}dl
       <dt>AST</dt><dd>Assist: a pass that led straight to a made basket</dd>
       <dt>STL</dt><dd>Steal: took the ball from the other team</dd>
       <dt>BLK</dt><dd>Block: knocked away a shot</dd>
+      <dt>JB</dt><dd>Jump ball: tied up the ball with an opponent (a held ball)</dd>
       <dt>TO</dt><dd>Turnover: lost the ball to the other team</dd>
       <dt>PF</dt><dd>Personal fouls</dd>
       <dt>Bonus</dt><dd>After enough team fouls in a half or period, the other team shoots free throws on every foul</dd>
@@ -313,12 +331,12 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const uid=()=>Math.random().toString(36).slice(2,9);
 const okHex=v=>/^#[0-9a-f]{6}$/i.test(v||'');
-const L={'2m':'Made 2','2x':'Missed 2','3m':'Made 3','3x':'Missed 3','fm':'Made FT','fx':'Missed FT','or':'Off. rebound','dr':'Def. rebound','ast':'Assist','stl':'Steal','blk':'Block','to':'Turnover','pf':'Foul','q1':'+1','q2':'+2','q3':'+3'};
+const L={'2m':'Made 2','2x':'Missed 2','3m':'Made 3','3x':'Missed 3','fm':'Made FT','fx':'Missed FT','or':'Off. rebound','dr':'Def. rebound','ast':'Assist','stl':'Steal','blk':'Block','jb':'Jump ball','to':'Turnover','pf':'Foul','q1':'+1','q2':'+2','q3':'+3'};
 const DEF={us:'#14284b',opp:'#c8102e'};
 const PRESETS=[['Navy','#14284b'],['Royal blue','#1f4fbf'],['Light blue','#5fa8e0'],['Red','#c8102e'],['Maroon','#6d1a2c'],['Orange','#e8601c'],['Gold','#f2b705'],['Green','#00703c'],['Teal','#00808a'],['Purple','#4b2d8f'],['Black','#111111'],['Gray','#7a8794'],['White','#ffffff']];
 const SEED_TEAMS=[
   {id:'ravens',name:'Ravens',color:'#4b2d8f',roster:[[41,'Sai Jayachandran'],[15,'Anthony Esposito'],[2,'Brooks Liberto'],[11,'Eli Noble'],[21,'Frankie Kelly'],[1,'Jonathan Mayzck'],[5,'Luca Landow'],[13,'Luke LaHart'],[10,'Mason Esposito'],[18,'Tucker Farmer'],[7,'Wesley Zhou']]},
-  {id:'stmark',name:'St. Mark',color:'#1f4fbf',roster:[[11,'Sai Jayachandran'],[4,'Brian Pluim'],[21,'Frankie Kelly'],[1,'Jonathan Mayzck'],[2,'Landon Bowman'],['','Patrick Somers'],[3,'Tucker Farmer'],[15,'Wesley Zhou'],[5,'Will West']]}
+  {id:'stmark',name:'St. Mark',color:'#1f4fbf',periods:2,roster:[[11,'Sai Jayachandran'],[4,'Brian Pluim'],[21,'Frankie Kelly'],[1,'Jonathan Mayzck'],[2,'Landon Bowman'],['','Patrick Somers'],[3,'Tucker Farmer'],[15,'Wesley Zhou'],[5,'Will West']]}
 ].map(t=>({...t,roster:t.roster.map(([n,m])=>({num:String(n),name:m}))}));
 const SAMPLE=[[3,'Jordan'],[5,'Maya'],[10,'Ava'],[12,'Riley'],[14,'Sam'],[21,'Chris'],[23,'Taylor'],[33,'Devin']];
 const fresh=()=>({v:2,team:'Eagles',opp:'Hawks',date:today(),periods:4,bonusAt:7,bonusReset:'half',foulOut:5,colors:{...DEF},size:'auto',view:'auto',shortNames:true,xbot:{on:false,us:0,opp:0},sheet:{url:'',key:''},teams:JSON.parse(JSON.stringify(SEED_TEAMS)),roster:SAMPLE.map(([n,m])=>({id:uid(),num:String(n),name:m})),oppRoster:[],sample:true,events:[],period:1,notes:'',history:[],tab:'game'});
@@ -348,8 +366,8 @@ const player=(side,id)=>rosterOf(side).find(p=>p.id===id);
 const who=(side,id)=>{if(id==='team')return'';const p=player(side,id);return p?'#'+p.num+' '+p.name:'Removed player'};
 const desc=e=>tname(e.side)+(who(e.side,e.pid)?' · '+who(e.side,e.pid):'')+' · '+L[e.t];
 const hasOpp=()=>S.oppRoster.length>0;
-const view=()=>!hasOpp()?'us':S.view==='auto'||!['us','opp','both'].includes(S.view)?(innerWidth>=640?'both':'us'):S.view;
-const blank=()=>({pts:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,or:0,dr:0,ast:0,stl:0,blk:0,to:0,pf:0});
+const view=()=>S.view==='auto'||!['us','opp','both'].includes(S.view)?(innerWidth>=640&&hasOpp()?'both':'us'):S.view;
+const blank=()=>({pts:0,fgm:0,fga:0,tpm:0,tpa:0,ftm:0,fta:0,or:0,dr:0,ast:0,stl:0,blk:0,jb:0,to:0,pf:0});
 function add(s,t){switch(t){case'2m':s.fgm++;s.fga++;s.pts+=2;break;case'2x':s.fga++;break;case'3m':s.fgm++;s.fga++;s.tpm++;s.tpa++;s.pts+=3;break;case'3x':s.fga++;s.tpa++;break;case'fm':s.ftm++;s.fta++;s.pts++;break;case'fx':s.fta++;break;case'q1':s.pts+=1;break;case'q2':s.pts+=2;break;case'q3':s.pts+=3;break;default:if(t in s)s[t]++}}
 const any=s=>!!s&&Object.values(s).some(v=>v>0);
 const pct=(m,a)=>a?Math.round(m/a*100)+'%':'–';
@@ -372,6 +390,8 @@ function arm(btn,fn,msg){if(btn.dataset.armed){delete btn.dataset.armed;clearTim
 function record(side,pid,t){
   const e={id:uid(),p:S.period,side,pid,t};S.events.push(e);buzz();
   let m=desc(e);
+  // Every steal is a turnover by the other team: log it for them as a team (only for our steals, so our own turnovers are never counted twice)
+  if(t==='stl'&&side==='us'){S.events.push({id:uid(),p:S.period,side:'opp',pid:'team',t:'to',link:e.id});m+=' ('+S.opp+' turnover added)'}
   if(t==='pf'&&pid!=='team'){const n=pfOf(side,pid);if(n>=S.foulOut)m+=' — fouled out ('+n+')';else if(n===S.foulOut-1)m+=' — '+n+' fouls, one more is out'}
   toast(m);
   assistFor=((t==='2m'||t==='3m')&&pid!=='team'&&rosterOf(side).length>1)?{side,pid}:null;
@@ -385,6 +405,7 @@ function renderBoard(c){
   $('#usFouls').innerHTML='Fouls '+uf+(of>=S.bonusAt?'<span class="bonus">Bonus</span>':'');
   $('#oppFouls').innerHTML='Fouls '+of+(uf>=S.bonusAt?'<span class="bonus">Bonus</span>':'');
   document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===S.tab));
+  {const v=S.tab==='game'?view():'';document.querySelectorAll('[data-pickside]').forEach(b=>{const on=v===b.dataset.pickside;b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',(b.dataset.pickside==='opp'?S.opp:S.team)+': show this team\'s players')})}
   ['game','box','setup'].forEach(v=>$('#v-'+v).hidden=S.tab!==v);
   renderX(c);
 }
@@ -408,12 +429,14 @@ function chips(side,c){
     +`<button class="pl tm ${side} ${isSel('team')?'sel':''}" data-side="${side}" data-pid="team" aria-pressed="${isSel('team')}" aria-label="${esc(tname(side))} team or not sure who"><b>Team</b><span class="mt">not sure who</span></button>`;
 }
 function renderGame(c){
-  const v=view(),sides=v==='both'?['us','opp']:[v],showHead=hasOpp();
-  const seg=$('#seg');seg.hidden=!hasOpp();
-  if(hasOpp())seg.innerHTML=[['us',S.team],['opp',S.opp],['both','Both teams']].map(([k,lab])=>`<button data-view="${k}" aria-pressed="${v===k}" class="${k==='both'?'':k}">${k==='both'?'':'<i class="dot"></i>'}${esc(lab)}</button>`).join('');
-  $('#grids').innerHTML=sides.map(side=>(showHead?`<div class="gh ${side}"><i class="dot"></i>${esc(tname(side))}</div>`:'')+`<div class="players ${pend?'picking':''}">${chips(side,c)}</div>`).join('');
+  const v=view(),sides=v==='both'?['us','opp']:[v],showHead=hasOpp()||v!=='us';
+  const seg=$('#seg');seg.hidden=false;
+  const fmt=$('#fmt');fmt.hidden=S.events.length>0;
+  if(!fmt.hidden)fmt.innerHTML=[['4','4 quarters'],['2','2 halves']].map(([k,lab])=>`<button data-fmt="${k}" aria-pressed="${String(S.periods)===k}">${lab}</button>`).join('');
+  seg.innerHTML=[['us',S.team],['opp',S.opp],['both','Both teams']].map(([k,lab])=>`<button data-view="${k}" aria-pressed="${v===k}" class="${k==='both'?'':k}">${k==='both'?'':'<i class="dot"></i>'}${esc(lab)}</button>`).join('');
+  $('#grids').innerHTML=sides.map(side=>(showHead?`<div class="gh ${side}"><i class="dot"></i>${esc(tname(side))}</div>`:'')+`<div class="players ${pend?'picking':''}">${chips(side,c)}</div>`+(side==='opp'&&!hasOpp()?`<p class="note">Stats here go to ${esc(S.opp)} as a team. Add their players in Setup to track them by name.</p>`:'')).join('');
   $('#quick').hidden=v!=='us';
-  const selName=sel?(who(sel.side,sel.pid)||'Team')+(hasOpp()?' ('+tname(sel.side)+')':''):'';
+  const selName=sel?(who(sel.side,sel.pid)||'Team')+' ('+tname(sel.side)+')':'';
   $('#hint').textContent=pend?'Now tap who got the '+L[pend].toLowerCase():sel?selName+' selected — now tap a stat':hasOpp()&&v==='both'?'Tap any player from either team, then a stat.':'Tap a player, then a stat (or the other way round).';
   document.querySelectorAll('[data-s]').forEach(b=>b.classList.toggle('pend',b.dataset.s===pend));
   $('#sampleNote').hidden=!S.sample;
@@ -421,11 +444,11 @@ function renderGame(c){
   const a=$('#assist');
   if(assistFor){const side=assistFor.side;a.hidden=false;a.innerHTML=`<p>Assist on ${esc(who(side,assistFor.pid))}'s basket?</p><div class="chips">${rosterOf(side).filter(p=>p.id!==assistFor.pid).map(p=>`<button data-a="${esc(p.id)}">#${esc(p.num)} ${esc(chipName(side,p))}</button>`).join('')}<button class="skip" data-a="none">No assist</button></div>`}
   else a.hidden=true;
-  $('#log').innerHTML=S.events.slice(-12).reverse().map(e=>`<li class="${e.side==='opp'?'opp':'us'}"><span class="p">${perLabel(e.p)}</span><i class="dot"></i><span>${esc(desc(e))}</span><button data-del="${e.id}" aria-label="Remove this play">Remove</button></li>`).join('')||'<li><span class="note">No plays yet. Tip-off!</span></li>';
+  $('#log').innerHTML=S.events.slice(-12).reverse().map(e=>`<li class="${e.side==='opp'?'opp':'us'}"><span class="p">${perLabel(e.p)}</span><i class="dot"></i><span>${esc(desc(e))}${e.link?' (from steal)':''}</span><button data-del="${e.id}" aria-label="Remove this play">Remove</button></li>`).join('')||'<li><span class="note">No plays yet. Tip-off!</span></li>';
 }
 
-const cols=['PTS','FG','FG%','3PT','FT','OREB','DREB','REB','AST','STL','BLK','TO','PF'];
-const vals=s=>[s.pts,s.fgm+'-'+s.fga,pct(s.fgm,s.fga),s.tpm+'-'+s.tpa,s.ftm+'-'+s.fta,s.or,s.dr,s.or+s.dr,s.ast,s.stl,s.blk,s.to,s.pf];
+const cols=['PTS','FG','FG%','3PT','FT','OREB','DREB','REB','AST','STL','BLK','JB','TO','PF'];
+const vals=s=>[s.pts,s.fgm+'-'+s.fga,pct(s.fgm,s.fga),s.tpm+'-'+s.tpa,s.ftm+'-'+s.fta,s.or,s.dr,s.or+s.dr,s.ast,s.stl,s.blk,s.jb,s.to,s.pf];
 const fmtDate=d=>{const[y,m,dd]=(okDate(d)?d:today()).split('-').map(Number);return new Date(y,m-1,dd).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'})};
 const okDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'');
 const showOppTable=c=>hasOpp()||Object.keys(c.R.opp.by).some(k=>k!=='team'&&any(c.R.opp.by[k]));
@@ -434,12 +457,12 @@ function leaders(c,side){
   const top=(f,lab)=>{const best=ps.reduce((a,x)=>f(x.s)>(a?f(a.s):0)?x:a,null);return best?`#${best.p.num} ${best.p.name} ${f(best.s)} ${lab}`:null};
   return[top(s=>s.pts,'pts'),top(s=>s.or+s.dr,'reb'),top(s=>s.ast,'ast'),top(s=>s.stl,'stl')].filter(Boolean);
 }
-const CMP=[['Points',t=>t.pts],['Field goals',t=>`${t.fgm}-${t.fga} (${pct(t.fgm,t.fga)})`],['Threes',t=>`${t.tpm}-${t.tpa} (${pct(t.tpm,t.tpa)})`],['Free throws',t=>`${t.ftm}-${t.fta} (${pct(t.ftm,t.fta)})`],['Rebounds',t=>`${t.or+t.dr} (${t.or} off.)`],['Assists',t=>t.ast],['Steals',t=>t.stl],['Blocks',t=>t.blk],['Turnovers',t=>t.to],['Fouls',t=>t.pf]];
+const CMP=[['Points',t=>t.pts],['Field goals',t=>`${t.fgm}-${t.fga} (${pct(t.fgm,t.fga)})`],['Threes',t=>`${t.tpm}-${t.tpa} (${pct(t.tpm,t.tpa)})`],['Free throws',t=>`${t.ftm}-${t.fta} (${pct(t.ftm,t.fta)})`],['Rebounds',t=>`${t.or+t.dr} (${t.or} off.)`],['Assists',t=>t.ast],['Steals',t=>t.stl],['Blocks',t=>t.blk],['Jump balls',t=>t.jb],['Turnovers',t=>t.to],['Fouls',t=>t.pf]];
 // Text-message friendly: short lines, no column alignment (phones use proportional fonts and wrap)
 function statLine(s){
   const a=[s.pts+(s.pts===1?' pt':' pts')];
   if(s.fga)a.push(`${s.fgm}-${s.fga} FG`);if(s.tpa)a.push(`${s.tpm}-${s.tpa} 3s`);if(s.fta)a.push(`${s.ftm}-${s.fta} FT`);
-  const r=s.or+s.dr;if(r)a.push(r+' reb');if(s.ast)a.push(s.ast+' ast');if(s.stl)a.push(s.stl+' stl');if(s.blk)a.push(s.blk+' blk');if(s.to)a.push(s.to+' TO');if(s.pf)a.push(s.pf+(s.pf===1?' foul':' fouls'));
+  const r=s.or+s.dr;if(r)a.push(r+' reb');if(s.ast)a.push(s.ast+' ast');if(s.stl)a.push(s.stl+' stl');if(s.blk)a.push(s.blk+' blk');if(s.jb)a.push(s.jb+(s.jb===1?' jump ball':' jump balls'));if(s.to)a.push(s.to+' TO');if(s.pf)a.push(s.pf+(s.pf===1?' foul':' fouls'));
   return a.join(' · ');
 }
 const teamLine=t=>`FG ${t.fgm}-${t.fga} (${pct(t.fgm,t.fga)}) · 3s ${t.tpm}-${t.tpa} · FT ${t.ftm}-${t.fta} (${pct(t.ftm,t.fta)}) · ${t.or+t.dr} reb (${t.or} off.) · ${t.ast} ast · ${t.stl} stl · ${t.to} TO`;
@@ -499,7 +522,7 @@ function renderBox(c){
   $('#perTable').innerHTML=h+'<th>Final</th></tr>'+ru+`<td class="pts">${u}</td></tr>`+ro+`<td class="pts">${o}</td></tr>`;
   $('#cmp').innerHTML=`<tr><th></th><th><i class="dot us"></i> ${esc(S.team)}</th><th><i class="dot opp"></i> ${esc(S.opp)}</th></tr>`+CMP.map(([k,f])=>`<tr><td>${k}</td><td>${esc(f(c.R.us.tot))}</td><td>${esc(f(c.R.opp.tot))}</td></tr>`).join('');
   $('#ptables').innerHTML=ptable(c,'us')+(showOppTable(c)?ptable(c,'opp'):'');
-  $('#sendSheet').hidden=!sheetOn();
+  $('#sendSheet').hidden=!sheetOn();$('#sendDoc').hidden=!sheetOn();
   $('#plain').textContent=boxText(c);
   if(document.activeElement!==$('#notes'))$('#notes').value=S.notes;
   $('#hist').innerHTML=S.history.map(g=>`<li><span><b>${esc(g.team)} ${esc(g.us)}, ${esc(g.opp)} ${esc(g.them)}</b> · ${esc(fmtDate(g.date))}</span><button class="btn" data-hc="${esc(g.id)}">Copy</button>${g.payload&&sheetOn()?(g.sent?'<span class="note">In Sheet</span>':`<button class="btn" data-hs="${esc(g.id)}">Send to Sheet</button>`):''}<button class="btn" data-hd="${esc(g.id)}">Delete</button></li>`).join('')||'<li class="note">Games you end and save show up here.</li>';
@@ -539,6 +562,9 @@ function parseRoster(text,old,side,byName){
 document.addEventListener('click',ev=>{
   const b=ev.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.tab){S.tab=d.tab;save();render();if(d.tab==='setup')fillSetup();scrollTo(0,0);return}
+  // Tap a team's score box: show that team's players (tap again for both teams)
+  if(d.pickside){const side=d.pickside==='opp'?'opp':'us';S.view=(S.tab==='game'&&view()===side)?'both':side;S.tab='game';sel=null;save();render();return}
+  if(d.fmt){S.periods=d.fmt==='2'?2:4;if(S.period>S.periods)S.period=1;save();render();toast('Game format: '+(S.periods==2?'2 halves':'4 quarters'));return}
   if(d.hs){sendHistory(d.hs,false);return}
   if(d.xdone){const c=compute();S.xbot.us=c.R.us.tot.pts;S.xbot.opp=c.R.opp.tot.pts;save();render();toast('XbotGo marked up to date');return}
   if(d.savet){$('#applyRoster').click();saveTeam(d.savet==='opp'?'opp':'us');return}
@@ -555,7 +581,7 @@ document.addEventListener('click',ev=>{
     if(t==='reb'){const miss=[...S.events].reverse().find(e=>e.t==='2x'||e.t==='3x'||e.t==='fx');t=miss&&miss.side==='opp'?'or':'dr'}
     record('opp','team',t);return}
   if(d.a){if(d.a!=='none'&&assistFor){const e={id:uid(),p:S.period,side:assistFor.side,pid:d.a,t:'ast'};S.events.push(e);toast(desc(e));buzz();save()}assistFor=null;render();return}
-  if(d.del){arm(b,()=>{S.events=S.events.filter(e=>e.id!==d.del);save();render();toast('Play removed')},'Remove?');return}
+  if(d.del){arm(b,()=>{const x=S.events.find(e=>e.id===d.del);S.events=S.events.filter(e=>e.id!==d.del&&e.link!==d.del&&!(x&&x.link&&e.id===x.link));save();render();toast('Play removed')},'Remove?');return}
   if(d.hc){const g=S.history.find(x=>x.id===d.hc);if(g)copy(g.text,'Box score');return}
   if(d.hd){arm(b,()=>{S.history=S.history.filter(x=>x.id!==d.hd);save();render()},'Delete?');return}
   if(d.col&&okHex(d.col)){S.colors[d.cside==='opp'?'opp':'us']=d.col;save();render();renderSwatches();return}
@@ -564,7 +590,7 @@ document.addEventListener('click',ev=>{
 document.addEventListener('input',ev=>{const m=ev.target.id&&ev.target.id.match(/^c-(us|opp)$/);if(m&&okHex(ev.target.value)){S.colors[m[1]]=ev.target.value.toLowerCase();save();applyLook();renderBoard(compute());document.querySelectorAll(`[data-cside=${m[1]}]`).forEach(x=>x.setAttribute('aria-pressed','false'))}});
 $('#perPrev').onclick=()=>{if(S.period>1){S.period--;save();render()}};
 $('#perNext').onclick=()=>{S.period++;save();render();const c=compute();toast(xStale(c)?'Break time: set XbotGo to '+c.R.us.tot.pts+'–'+c.R.opp.tot.pts+', '+perLabel(S.period):'Now in '+perLabel(S.period))};
-$('#undo').onclick=()=>{const e=S.events.pop();if(!e){toast('Nothing to undo');return}assistFor=null;save();render();toast('Undid: '+desc(e))};
+$('#undo').onclick=()=>{let e=S.events.pop();if(!e){toast('Nothing to undo');return}if(e.link){const i=S.events.findIndex(x=>x.id===e.link);if(i>=0)e=S.events.splice(i,1)[0]}assistFor=null;save();render();toast('Undid: '+desc(e))};
 $('#notes').oninput=e=>{S.notes=e.target.value;save();$('#plain').textContent=boxText(compute())};
 $('#copyText').onclick=()=>copy(boxText(compute()),'Box score');
 $('#copyRecap').onclick=()=>copy(recapText(compute()),'Recap');
@@ -581,12 +607,150 @@ $('#applyRoster').onclick=()=>{
   S.roster=a.list;S.oppRoster=b.list;S.sample=false;sel=null;save();fillSetup();render();
   toast(`Saved: ${a.count} ${S.team} players`+(b.count?`, ${b.count} ${S.opp} players`:'')+(a.kept+b.kept?` (kept ${a.kept+b.kept} with stats)`:''));
 };
+// ---- Voice entry ----
+// Works with iPhone keyboard dictation (on-device, no signal needed) or typing; the Speak button uses the browser's speech service where it exists.
+const VHINT='Tap the box, then the mic on your keyboard, and call plays: “21 made two”, “Sai rebound”, “opponent missed three”, “undo”.';
+const NUMW={zero:0,oh:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+function vNorm(s){
+  s=' '+String(s).toLowerCase().replace(/[’']/g,'').replace(/#\s*/g,' number ').replace(/[-–—]/g,' ').replace(/[^a-z0-9 ]/g,' ')+' ';
+  // typing shortcuts for coaches
+  s=s.replace(/ m([23]) /g,' made $1 ').replace(/ x([23]) /g,' missed $1 ').replace(/ (mft|ftm) /g,' made ft ').replace(/ (xft|ftx) /g,' missed ft ')
+     .replace(/ oreb /g,' offensive rebound ').replace(/ dreb /g,' defensive rebound ').replace(/ (stl|tov|blk|pf|ast) /g,(m,w)=>' '+{stl:'steal',tov:'turnover',blk:'block',pf:'foul',ast:'assist'}[w]+' ');
+  s=s.replace(/ (free throws?|foul shots?|freebies?|free) /g,' ft ');
+  // number words to digits ("twenty one" -> 21); "to"/"too" right after made/missed/for means two
+  s=s.replace(/ (made|make|makes|hit|hits|missed|miss|misses|for) (to|too) /g,' $1 2 ');
+  const t=s.trim().split(/\s+/),out=[];
+  for(let i=0;i<t.length;i++){
+    const w=t[i];
+    if(w in NUMW){let n=NUMW[w];if(n>=20&&n%10===0&&t[i+1] in NUMW&&NUMW[t[i+1]]>0&&NUMW[t[i+1]]<10){n+=NUMW[t[++i]]}out.push(String(n))}
+    else out.push(w);
+  }
+  return ' '+out.join(' ')+' ';
+}
+function vPeople(){
+  const L=[];
+  for(const side of['us','opp'])for(const p of rosterOf(side)){
+    const parts=p.name.toLowerCase().replace(/[^a-z ]/g,'').split(/\s+/).filter(Boolean);
+    const keys=[parts.join(' ')];if(parts[0])keys.push(parts[0]);if(parts.length>1)keys.push(parts[parts.length-1]);
+    L.push({side,p,keys:[...new Set(keys)].filter(k=>k.length>1)});
+  }
+  // a first or last name shared by two kids only matches with the full name
+  const count={};for(const x of L)for(const k of x.keys)count[k]=(count[k]||0)+1;
+  for(const x of L)x.keys=x.keys.filter((k,i)=>i===0||count[k]===1);
+  return L;
+}
+function vFind(s,people,side){
+  let best=null;
+  for(const x of people){if(side&&x.side!==side)continue;for(const k of x.keys){const i=s.indexOf(' '+k+' ');if(i>=0&&(!best||k.length>best.k.length))best={x,k,i}}}
+  return best;
+}
+function vByNum(num,side){
+  for(const sd of side?[side]:['us','opp']){const p=rosterOf(sd).find(q=>q.num===num);if(p)return{side:sd,p}}
+  return null;
+}
+// Turn one spoken phrase into a play: {side,pid,t,ast?} or {undo} or {need:'player',t} or {err}
+function vParse(raw){
+  let s=vNorm(raw);
+  if(/ (undo|scratch that|cancel that|delete that|take that back) /.test(s))return{undo:true};
+  const people=vPeople();
+  let side=null;
+  if(/ (opponent|opponents|opp|other team|them|they|their|visitors?) /.test(s))side='opp';
+  const oppName=' '+S.opp.toLowerCase().replace(/[^a-z0-9 ]/g,' ').trim()+' ',usName=' '+S.team.toLowerCase().replace(/[^a-z0-9 ]/g,' ').trim()+' ';
+  if(oppName.trim()&&s.includes(oppName))side='opp';else if(usName.trim()&&s.includes(usName)&&!side)side='us';
+  // assist: "assist (by) 33" / "assist Sai"
+  let ast=null;const am=s.match(/ (?:assist(?:ed)?|dime|helper)(?: by| from)?(?: number)? (\d{1,2}|[a-z]+(?: [a-z]+)?) /);
+  let core=s;
+  if(am&&/ (made|make|makes|hit|hits|scored|scores|good|for|points?|layup|bucket|basket|jumper|dunk) /.test(s.replace(am[0],' '))){
+    const who=am[1];const f=/^\d+$/.test(who)?vByNum(who,side):(()=>{const b=vFind(' '+who+' ',people,side);return b&&{side:b.x.side,p:b.x.p}})();
+    if(f)ast=f;core=s.replace(am[0],' ');
+  }
+  // shot value
+  let shot=null,made=null;const miss=/ (miss|missed|misses|no good|brick|bricked|off the rim|short) /.test(core);
+  let m;
+  if(/ ft /.test(core))shot='ft';
+  if(!shot&&(m=core.match(/ (made|make|makes|hit|hits|scored|scores|good|for|missed|miss|misses|bricked|brick) (?:a |the )?(2|3)(?= )(?! point| pointer| pt)/))){shot=m[2];core=core.slice(0,m.index)+' '+m[1]+' '+core.slice(m.index+m[0].length)}
+  if(!shot&&(m=core.match(/ (1|2|3) ?(?:points?|pointers?|pts?) /))){shot=m[1]==='1'?'ft':m[1];core=core.replace(m[0],' ');if(!miss)made=true}
+  if(!shot&&/ (layup|lay up|jumper|jump shot|bucket|basket|field goal|floater|dunk|shot|putback|put back) /.test(core))shot='2';
+  // "21 made" / "Sai missed" with no shot type: a 2-point try
+  if(!shot&&/ (made|make|makes|missed|miss|misses|scored|scores|bricked) /.test(core))shot='2';
+  // the play
+  let t=null;
+  if(/ (rebound|rebounds|board|boards|rebounded) /.test(core))t=/ (offensive|off|o board) /.test(core)?'or':/ (defensive|def|d board) /.test(core)?'dr':'reb';
+  else if(/ (jump ball|jump|tie up|tied up|tie|held ball|jumpball) /.test(core))t='jb';
+  else if(/ (steal|steals|stole|stolen|pick) /.test(core))t='stl';
+  else if(/ (block|blocks|blocked|rejection|swat) /.test(core))t='blk';
+  else if(/ (turnover|turn over|turnovers|travel|traveling|travelling|double dribble|carry|carried|lost it|out of bounds|backcourt|3 seconds|offensive foul) /.test(core))t='to';
+  else if(/ (foul|fouled|fouls|reach|reaching) /.test(core))t='pf';
+  else if(shot){made=made!==null?made:!miss;t=shot==='ft'?(made?'fm':'fx'):(shot==='3'?(made?'3m':'3x'):(made?'2m':'2x'))}
+  else if(am)t='ast';
+  if(!t)return{err:true};
+  // who
+  let who=null;
+  const nm=core.match(/ (?:number|no) (\d{1,2}) /);
+  const named=vFind(core,people,side);
+  if(named)who={side:named.x.side,p:named.x.p};
+  else{
+    const num=nm?nm[1]:(core.match(/ (\d{1,2}) /)||[])[1];
+    if(num){who=vByNum(num,side);if(!who&&side==='opp'&&!hasOpp())who={side:'opp',p:null};if(!who)return{err:true,why:`No #${num} on ${side==='opp'?S.opp:S.team+(hasOpp()?' or '+S.opp:'')}`}}
+  }
+  if(/ team /.test(core)&&!who)who={side:side||'us',p:null};
+  if(!who){if(side==='opp')who={side:'opp',p:null};else return{need:true,t}}
+  if(t==='reb'){const last=[...S.events].reverse().find(e=>e.t==='2x'||e.t==='3x'||e.t==='fx');t=last&&last.side===who.side?'or':'dr'}
+  return{side:who.side,pid:who.p?who.p.id:'team',t,ast:(t==='2m'||t==='3m')&&ast&&ast.side===who.side&&ast.p.id!==(who.p&&who.p.id)?ast:null};
+}
+function vRun(texts){
+  const list=Array.isArray(texts)?texts:[texts];let best=null;
+  // try each phrasing the recognizer offered; keep the one that understood the most
+  for(const raw of list){
+    const parts=String(raw).split(/[.;!?\n]+|,\s*| and then | then /i).map(x=>x.trim()).filter(Boolean);
+    const res=parts.map(x=>({x,r:vParse(x)})),ok=res.filter(o=>!o.r.err).length;
+    if(!best||ok>best.ok)best={res,ok};
+  }
+  const msg=$('#vmsg'),done=[],bad=[];
+  for(const {x,r} of best?best.res:[]){
+    if(r.undo){$('#undo').click();done.push('Undo');continue}
+    if(r.err){bad.push(r.why?`${r.why} (“${x}”)`:`“${x}”`);continue}
+    if(r.need){pend=r.t;sel=null;render();done.push(L[r.t]+' — now tap the player');continue}
+    record(r.side,r.pid,r.t);
+    const mine=[...S.events].reverse().find(e=>!e.link),linked=S.events[S.events.length-1].link;
+    let d=desc(mine)+(linked?' ('+S.opp+' turnover added)':'');
+    if(r.ast){S.events.push({id:uid(),p:S.period,side:r.ast.side,pid:r.ast.p.id,t:'ast'});assistFor=null;save();render();d+=' · assist #'+r.ast.p.num+' '+chipName(r.ast.side,r.ast.p)}
+    done.push(d);
+  }
+  msg.className='vmsg'+(bad.length?' bad':done.length?' ok':'');
+  msg.textContent=(done.length?'Logged: '+done.join(' | '):'')+(bad.length?(done.length?'  ':'')+'Didn’t catch '+bad.join(', ')+'. Try “21 made two” or tap the buttons.':'');
+  if(!done.length&&!bad.length){msg.className='vmsg';msg.textContent=VHINT}
+}
+{
+  const box=$('#vbox');let doneLen=0,vt=null;
+  $('#vmsg').textContent=VHINT;
+  const flush=(all)=>{clearTimeout(vt);if(box.value.length<doneLen)doneLen=0;const chunk=box.value.slice(doneLen).trim();doneLen=box.value.length;if(chunk)vRun(chunk);if(all){box.value='';doneLen=0}};
+  // Dictation types as you talk; a short pause logs what was said so far
+  box.addEventListener('input',()=>{clearTimeout(vt);vt=setTimeout(()=>flush(false),1400)});
+  box.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();flush(true)}});
+  box.addEventListener('blur',()=>flush(true));
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition,mic=$('#vmic');
+  if(SR&&window.top===window){
+    mic.hidden=false;let rec=null;
+    mic.onclick=()=>{
+      if(rec){rec.stop();return}
+      try{rec=new SR()}catch(e){mic.hidden=true;return}
+      rec.lang='en-US';rec.interimResults=false;rec.continuous=false;rec.maxAlternatives=3;
+      mic.setAttribute('aria-pressed','true');mic.textContent='Listening';
+      rec.onresult=e=>{const r=e.results[e.results.length-1],alts=[];for(let i=0;i<r.length;i++)alts.push(r[i].transcript);vRun(alts)};
+      rec.onerror=e=>{const m=$('#vmsg');m.className='vmsg bad';m.textContent=e.error==='not-allowed'||e.error==='service-not-allowed'?'Microphone blocked. Allow it in Settings, or use the keyboard mic in the box.':e.error==='network'?'The Speak button needs a signal. The keyboard mic in the box works offline.':e.error==='no-speech'?'Didn’t hear anything. Tap Speak and call the play.':'Voice stopped ('+e.error+'). Use the keyboard mic in the box.'};
+      rec.onend=()=>{rec=null;mic.setAttribute('aria-pressed','false');mic.textContent='Speak'};
+      try{rec.start()}catch(e){rec=null;mic.setAttribute('aria-pressed','false');mic.textContent='Speak'}
+    };
+  }
+}
+
 // ---- Google Sheet: one tap sends the game to the season Sheet's Apps Script (see google-sheets/Code.gs) ----
 const sheetOn=()=>!!(S.sheet&&/^https:\/\/script\.google(usercontent)?\.com\//.test(S.sheet.url||'')&&S.sheet.key);
 function buildPayload(c){
   const id=`${S.date} ${S.team} vs ${S.opp}`,t=c.R.us.tot,o=c.R.opp.tot,ps=[];
   for(let p=1;p<=c.maxP;p++){const x=c.per[p]||{us:0,opp:0};ps.push(perLabel(p)+' '+x.us+'-'+x.opp)}
-  const line=(s,pre)=>({[pre+'FGM']:s.fgm,[pre+'FGA']:s.fga,[pre+'3PM']:s.tpm,[pre+'3PA']:s.tpa,[pre+'FTM']:s.ftm,[pre+'FTA']:s.fta,[pre+'OREB']:s.or,[pre+'DREB']:s.dr,[pre+'REB']:s.or+s.dr,[pre+'AST']:s.ast,[pre+'STL']:s.stl,[pre+'BLK']:s.blk,[pre+'TO']:s.to,[pre+'PF']:s.pf});
+  const line=(s,pre)=>({[pre+'FGM']:s.fgm,[pre+'FGA']:s.fga,[pre+'3PM']:s.tpm,[pre+'3PA']:s.tpa,[pre+'FTM']:s.ftm,[pre+'FTA']:s.fta,[pre+'OREB']:s.or,[pre+'DREB']:s.dr,[pre+'REB']:s.or+s.dr,[pre+'AST']:s.ast,[pre+'STL']:s.stl,[pre+'BLK']:s.blk,[pre+'JB']:s.jb,[pre+'TO']:s.to,[pre+'PF']:s.pf});
   const game={'Game ID':id,'Date':S.date,'Team':S.team,'Opponent':S.opp,'Team pts':t.pts,'Opp pts':o.pts,'Result':t.pts>o.pts?'W':t.pts<o.pts?'L':'T','By period':ps.join(', '),...line(t,''),...line(o,'Opp '),'Notes':S.notes||'','Sent at':new Date().toLocaleString()};
   const players=[];
   for(const side of showOppTable(c)||any(c.R.opp.by.team)?['us','opp']:['us']){
@@ -618,6 +782,44 @@ async function sendHistory(id,quiet){
   try{await postSheet(g.payload);g.sent=true;save();render();toast(`${g.team} vs ${g.opp} sent to your Google Sheet`)}
   catch(e){if(!quiet)toast(e.message);else $('#sheetMsg').textContent='Not sent to the Sheet yet: '+e.message+' Use Send to Sheet under Saved games.'}
 }
+// A recap Doc built from the box score; the Sheet's script turns it into a Google Doc
+function buildDoc(c){
+  const u=c.R.us.tot.pts,o=c.R.opp.tot.pts,long=new Date(...(okDate(S.date)?S.date:today()).split('-').map((n,i)=>i===1?n-1:+n)).toLocaleDateString(undefined,{month:'long',day:'numeric',year:'numeric'});
+  const res=u>o?`${S.team} beat ${S.opp} ${u}-${o}.`:u<o?`${S.team} lost to ${S.opp} ${o}-${u}.`:`${S.team} and ${S.opp} tied ${u}-${o}.`;
+  const lead=leaders(c,'us')[0];
+  const head=['Team'],ru=[S.team],ro=[S.opp];
+  for(let p=1;p<=c.maxP;p++){const x=c.per[p]||{us:0,opp:0};head.push(S.periods==2&&p<=2?['1st half','2nd half'][p-1]:perLabel(p));ru.push(x.us);ro.push(x.opp)}
+  head.push('Final');ru.push(u);ro.push(o);
+  const sections=[{heading:S.periods==2?'Score by half':'Score by quarter',table:[head,ru,ro]},
+    {heading:'Team comparison',table:[['',S.team,S.opp],...CMP.map(([k,f])=>[k,f(c.R.us.tot),f(c.R.opp.tot)])]}];
+  const H=['#','Player','PTS','FG','3PT','FT','REB','AST','STL','BLK','JB','TO','PF'];
+  const row=(n,name,x)=>[n,name,x.pts,x.fgm+'-'+x.fga,x.tpm+'-'+x.tpa,x.ftm+'-'+x.fta,x.or+x.dr,x.ast,x.stl,x.blk,x.jb,x.to,x.pf];
+  for(const side of showOppTable(c)?['us','opp']:['us']){
+    const T=c.R[side],t=[H];
+    for(const p of rosterOf(side))t.push(row(p.num,p.name,T.by[p.id]||blank()));
+    if(any(T.by.team))t.push(row('','Team (not sure who)',T.by.team));
+    t.push(row('','Total',T.tot));
+    const ld=leaders(c,side);
+    sections.push({heading:tname(side),table:t,boldLast:true,after:ld.length?'Leaders: '+ld.join(' · '):''});
+  }
+  if(S.notes.trim())sections.push({heading:'Notes',after:S.notes.trim()});
+  return{id:`${S.date} ${S.team} vs ${S.opp}`,title:`${S.team} ${u}, ${S.opp} ${o} (${fmtDate(S.date)})`,
+    lines:[long,res+(lead?` Top scorer: ${lead}.`:'')],sections,
+    footer:'Stats kept courtside with Courtside stats. FG counts 2s and 3s.'+(showOppTable(c)?'':` ${S.opp} was tracked as a team.`)};
+}
+$('#sendDoc').onclick=async ev=>{
+  const b=ev.currentTarget,m=$('#sheetMsg');b.disabled=true;m.textContent='Making the recap Doc…';
+  try{
+    const r=await postSheet({doc:buildDoc(compute())});
+    m.textContent='';
+    if(r.url&&/^https:\/\/docs\.google\.com\//.test(r.url)){
+      m.append(r.updated?'Recap Doc updated. ':'Recap Doc created in your Google Drive. ');
+      const a=document.createElement('a');a.href=r.url;a.target='_blank';a.rel='noopener';a.textContent='Open the Doc';m.append(a);
+    }else m.textContent=r.unconfirmed?'Sent. The recap Doc should be in your Google Drive in a moment.':'Recap Doc created in your Google Drive.';
+    toast('Recap sent to Google Docs');
+  }catch(e){m.textContent=/No game|doc|unknown|DocumentApp|permission|authoriz/i.test(e.message)?'Google Docs needs one more step: update the script in your Sheet (see Code.gs), then try again.':e.message}
+  finally{b.disabled=false}
+};
 $('#sendSheet').onclick=async ev=>{
   const b=ev.currentTarget,m=$('#sheetMsg');b.disabled=true;m.textContent='Sending to your Google Sheet…';
   try{const r=await postSheet(buildPayload(compute()));m.textContent=r.unconfirmed?'Sent. Open the Sheet to check it arrived.':`Sent to your Google Sheet${r.replaced?' (updated the earlier copy of this game)':''}.`;toast('Sent to Google Sheet')}
@@ -638,13 +840,14 @@ function loadTeam(side,t){
   const text=t.roster.map(p=>(p.num?p.num+' ':'')+p.name).join('\n'),r=parseRoster(text,rosterOf(side),side,true);
   if(side==='opp'){S.oppRoster=r.list;S.opp=t.name}else{S.roster=r.list;S.team=t.name;S.sample=false}
   if(okHex(t.color))S.colors[side]=t.color;
+  if(side==='us'&&(t.periods==2||t.periods==4)&&!S.events.length)S.periods=t.periods;
   sel=null;pend=null;assistFor=null;save();
   return r;
 }
 function saveTeam(side){
   const name=tname(side).trim()||'My team',roster=rosterOf(side).map(p=>({num:p.num,name:p.name}));
   const t=findTeam(name);
-  if(t)Object.assign(t,{color:col(side),roster});else S.teams.push({id:uid(),name,color:col(side),roster});
+  if(t)Object.assign(t,{color:col(side),roster,periods:S.periods});else S.teams.push({id:uid(),name,color:col(side),roster,periods:S.periods});
   save();renderPickers();toast((t?'Updated ':'Saved ')+name+' in your saved teams');
 }
 function renderPickers(){
