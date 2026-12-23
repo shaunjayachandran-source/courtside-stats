@@ -1,7 +1,7 @@
 // Courtside stats offline support.
 // The page itself: try the network first (so updates show up), fall back to the saved copy after 3 seconds
 // or when there is no signal. Icons, fonts and the photo reader: use the saved copy, fetch once if missing.
-const CACHE = 'courtside-v1';
+const CACHE = 'courtside-v2';
 const CORE = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
